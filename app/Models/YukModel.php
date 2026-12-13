@@ -58,14 +58,16 @@ Q;
     {
         return $this->db->run('MATCH (c:Cafe {gratisParkir: true})-[:MENYEDIAKAN_MENU]->(f:Makanan),
               (c)-[:MENYEDIAKAN_MENU]->(d:Minuman)
-            WHERE f.harga + d.harga < 30000 AND NOT f.nama STARTS WITH "Add on" AND NOT d.nama STARTS WITH "+"
+            WHERE f.harga + d.harga < 40000 AND NOT f.nama STARTS WITH "Add on" AND NOT d.nama STARTS WITH "+"
             WITH c, f, d ORDER BY f.harga + d.harga
             WITH c, collect({mk: f.nama, mn: d.nama, total: f.harga + d.harga}) AS paket
             WHERE size(paket) >= 2
             RETURN c.nama AS nama,
-              paket[0].mk + " + " + paket[0].mn + " = Rp" + toString(paket[0].total) AS sub,
+              paket[0].mk + " + " + paket[0].mn + " = Rp" + toString(paket[0].total) + "\\n" +
+              paket[1].mk + " + " + paket[1].mn + " = Rp" + toString(paket[1].total) 
+              AS sub,
               toString(size(paket)) + " paket" AS metric,
-              ["Parkir gratis", "< Rp30.000"] AS badges
+              ["Parkir gratis", "< Rp40.000"] AS badges
             ORDER BY size(paket) DESC');
     }
 

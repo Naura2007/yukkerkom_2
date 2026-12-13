@@ -54,7 +54,7 @@ class Yuk extends BaseController
         return $this->page('jelajah', 'Jelajah Kafe', 'Cari kafe dengan banyak kriteria', fn() => $this->m->jelajah($p, $j), ['form' => $form]);
     }
 
-    public function hemat()  { return $this->page('hemat', 'Ramah Mahasiswa Hemat', 'Parkir gratis dan minimal 2 paket makanan + minuman di bawah Rp30.000', fn() => $this->m->hemat()); }
+    public function hemat()  { return $this->page('hemat', 'Ramah Mahasiswa Hemat', 'Parkir gratis dan minimal 2 paket makanan + minuman di bawah Rp40.000', fn() => $this->m->hemat()); }
     public function malam()  { return $this->page('malam', 'Kafe Hemat Jam Malam', 'Tutup mulai 23.00 dengan median harga minuman terjangkau', fn() => $this->m->malam()); }
     public function diskusi(){ return $this->page('diskusi', 'Cocok untuk Diskusi Kelompok', 'Kafe dengan menu snack untuk berbagi', fn() => $this->m->diskusi()); }
     public function hub()    { return $this->page('hub', 'Hub Utama', 'Peringkat kafe berdasarkan degree centrality', fn() => $this->m->hub()); }

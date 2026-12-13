@@ -22,7 +22,7 @@
     <?php if (!$rows && !$error): ?><div class="item">Belum ada hasil. Pilih filter lalu tekan Cari.</div><?php endif ?>
     <?php foreach ($rows as $r): ?>
       <div class="item">
-        <div class="name"><?= esc($r['nama']) ?><small><?= esc(is_array($r['sub']) ? implode(', ', $r['sub']) : (string) $r['sub']) ?></small></div>
+        <div class="name"><?= esc($r['nama']) ?><small style="white-space: pre-line;"><?= esc(is_array($r['sub']) ? implode(', ', $r['sub']) : (string) $r['sub']) ?></small></div>
         <?php foreach (($r['badges'] ?? []) as $b): ?><span class="badge"><?= esc($b) ?></span><?php endforeach ?>
         <div class="metric"><?= esc((string) $r['metric']) ?></div>
       </div>
