@@ -16,7 +16,16 @@
 </form>
 <p class="desc"><?= esc($desc) ?></p>
 <?php if ($error): ?><div class="err"><?= esc($error) ?></div><?php endif ?>
-<div class="title">Hasil (<?= count($rows) ?>)</div>
+<?php if (!empty($area ?? [])): ?>
+  <div class="title">Area paling minim akses mushola</div>
+  <?php foreach ($area as $a): ?>
+    <div class="item">
+      <div class="name"><?= esc($a['nama']) ?><small><?= esc($a['sub']) ?></small></div>
+      <div class="metric"><?= esc($a['metric']) ?></div>
+    </div>
+  <?php endforeach ?>
+<?php endif ?>
+  <div class="title">Hasil (<?= count($rows) ?>)</div>
 <div class="grid">
   <div class="list">
     <?php if (!$rows && !$error): ?><div class="item">Belum ada hasil. Pilih filter lalu tekan Cari.</div><?php endif ?>

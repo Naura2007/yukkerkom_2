@@ -54,14 +54,20 @@ class Yuk extends BaseController
         return $this->page('jelajah', 'Jelajah Kafe', 'Cari kafe dengan banyak kriteria', fn() => $this->m->jelajah($p, $j), ['form' => $form]);
     }
 
-    public function hemat()  { return $this->page('hemat', 'Ramah Mahasiswa Hemat', 'Parkir gratis dan minimal 2 paket makanan + minuman di bawah Rp30.000', fn() => $this->m->hemat()); }
+    public function hemat()  { return $this->page('hemat', 'Ramah Mahasiswa Hemat', 'Parkir gratis dan minimal 2 paket makanan + minuman di bawah Rp40.000', fn() => $this->m->hemat()); }
     public function malam()  { return $this->page('malam', 'Kafe Hemat Jam Malam', 'Tutup mulai 23.00 dengan median harga minuman terjangkau', fn() => $this->m->malam()); }
     public function diskusi(){ return $this->page('diskusi', 'Cocok untuk Diskusi Kelompok', 'Kafe dengan menu snack untuk berbagi', fn() => $this->m->diskusi()); }
     public function hub()    { return $this->page('hub', 'Hub Utama', 'Peringkat kafe berdasarkan degree centrality', fn() => $this->m->hub()); }
     public function transit(){ return $this->page('transit', 'Transit Cepat', 'Kurang dari 5 menit dari kampus, cocok untuk nugas mandiri', fn() => $this->m->transit()); }
-    public function mushola(){ return $this->page('mushola', 'Akses Mushola', 'Mushola terdekat dan area yang paling minim akses', fn() => $this->m->mushola()); }
     public function kluster(){ return $this->page('kluster', 'Kluster Persaingan', 'Pengelompokan kafe lewat community detection', fn() => $this->m->kluster()); }
 
+    public function mushola()
+    {
+    $area = [];
+    try { $area = $this->m->areaMinimMushola(); } catch (\Throwable $e) {}
+    return $this->page('mushola', 'Akses Mushola', 'Mushola terdekat per kafe dan area yang paling minim akses',
+        fn() => $this->m->mushola(), compact('area'));
+    }
     public function rute()
     {
         $asal = 'Departemen Teknik Informatika';

@@ -11,6 +11,7 @@ use App\Libraries\Neo4jClient;
 class YukModel
 {
     private Neo4jClient $db;
+    private const KAMPUS = 'Departemen Teknik Informatika';
 
     // Normalisasi jam "HH.MM" -> menit; tutup lewat tengah malam ditambah 1440
     private const JAM = <<<'Q'
@@ -58,14 +59,14 @@ Q;
     {
         return $this->db->run('MATCH (c:Cafe {gratisParkir: true})-[:MENYEDIAKAN_MENU]->(f:Makanan),
               (c)-[:MENYEDIAKAN_MENU]->(d:Minuman)
-            WHERE f.harga + d.harga < 30000 AND NOT f.nama STARTS WITH "Add on" AND NOT d.nama STARTS WITH "+"
+            WHERE f.harga + d.harga < 40000 AND NOT f.nama STARTS WITH "Add on" AND NOT d.nama STARTS WITH "+"
             WITH c, f, d ORDER BY f.harga + d.harga
             WITH c, collect({mk: f.nama, mn: d.nama, total: f.harga + d.harga}) AS paket
             WHERE size(paket) >= 2
             RETURN c.nama AS nama,
               paket[0].mk + " + " + paket[0].mn + " = Rp" + toString(paket[0].total) AS sub,
               toString(size(paket)) + " paket" AS metric,
-              ["Parkir gratis", "< Rp30.000"] AS badges
+              ["Parkir gratis", "< Rp40.000"] AS badges
             ORDER BY size(paket) DESC');
     }
 
@@ -101,23 +102,73 @@ Q;
     // ---------- Bergantung relasi: data contoh dulu ----------
     public function transit(): array
     {
-        return $this->relasi([
-            $this->row('Contoh Kafe A', 'Dari Departemen Teknik Informatika', '3 menit'),
-            $this->row('Contoh Kafe B', 'Dari Departemen Teknik Informatika', '4 menit'),
-        ], __FUNCTION__);
+    return $this->db->run('
+        MATCH (k:TempatBelajar {nama: $kampus})-[:BERLOKASI_DI]->(a:Area)<-[:BERLOKASI_DI]-(t:TempatBelajar)
+        WHERE t <> k AND NOT t:Kampus
+        MATCH (t)-[:COCOK_UNTUK]->(act:Aktivitas)
+        WHERE act.nama IN ["Belajar Sendiri", "Kerja Kelompok"]
+        WITH t, collect(DISTINCT a.nama) AS areas, collect(DISTINCT act.nama) AS aktivitas
+        RETURN t.nama AS nama,
+          "Satu area dengan kampus: " + areas[0] AS sub,
+          "0 langkah area" AS metric,
+          aktivitas AS badges
+        ORDER BY t.nama
+    ', ['kampus' => self::KAMPUS]);
     }
 
     public function rute(string $asal, string $tujuan): array
     {
-        return $this->relasi([$this->row("$asal > Gebang > $tujuan", 'Rute terpendek (contoh)', '12 menit')], __FUNCTION__);
+    return $this->db->run('
+        MATCH (s:TempatBelajar {nama: $asal})-[:BERLOKASI_DI]->(a1:Area)
+        MATCH (t:TempatBelajar {nama: $tujuan})-[:BERLOKASI_DI]->(a2:Area)
+        OPTIONAL MATCH p = shortestPath((a1)-[:BERDEKATAN_DENGAN*..10]-(a2))
+        WHERE a1 <> a2
+        WITH t, a1, a2, p, CASE WHEN a1 = a2 THEN 0 ELSE length(p) END AS hop
+        WHERE hop IS NOT NULL
+        ORDER BY hop
+        LIMIT 1
+        RETURN t.nama AS nama,
+          CASE WHEN a1 = a2 THEN a1.nama
+               ELSE reduce(acc = head(nodes(p)).nama, n IN tail(nodes(p)) | acc + " → " + n.nama) END AS sub,
+          CASE WHEN hop = 0 THEN "Satu area" ELSE toString(hop) + " langkah area" END AS metric,
+          ["Antar-area"] AS badges
+    ', ['asal' => $asal, 'tujuan' => $tujuan]);
     }
 
     public function mushola(): array
     {
-        return $this->relasi([
-            $this->row('Contoh Kafe C', 'Mushola terdekat: Contoh Masjid (Keputih)', '300 m'),
-            $this->row('Area Mulyosari', 'Area paling minim akses mushola', '0 mushola'),
-        ], __FUNCTION__);
+    return $this->db->run('
+        MATCH (t:Cafe)
+        WHERE NOT (t)-[:MEMILIKI_FASILITAS]->(:Mushola)
+        OPTIONAL MATCH (t)-[r:MUSHOLA_TERDEKAT]->(:Mushola)
+        WITH t, min(r.jarakMeter) AS jarak
+        OPTIONAL MATCH (t)-[r2:MUSHOLA_TERDEKAT]->(m:Mushola)
+        WHERE r2.jarakMeter = jarak
+        WITH t, jarak, collect(m.nama)[0] AS nama
+        RETURN t.nama AS nama,
+          CASE WHEN nama IS NULL THEN "Belum ada mushola terdekat tercatat"
+               ELSE nama + " · " + toString(jarak) + " m" END AS sub,
+          CASE WHEN jarak IS NULL THEN "-" ELSE toString(jarak) + " m" END AS metric,
+          ["Tanpa mushola"] AS badges
+        ORDER BY t.nama
+    ');
+    }
+
+    public function areaMinimMushola(): array
+    {
+    return $this->db->run('
+        MATCH (a:Area)
+        OPTIONAL MATCH (t:Cafe)-[:BERLOKASI_DI]->(a)
+        WITH a, collect(DISTINCT t) AS daftarTempat
+        UNWIND (CASE WHEN size(daftarTempat) = 0 THEN [null] ELSE daftarTempat END) AS t
+        OPTIONAL MATCH (t)-[:MEMILIKI_FASILITAS|MUSHOLA_TERDEKAT]->(m:Mushola)
+        WITH a, size(daftarTempat) AS tempat, count(DISTINCT m) AS musholla
+        RETURN a.nama AS nama,
+          toString(tempat) + " kafe" AS sub,
+          toString(musholla) + " mushola terkait" AS metric,
+          [] AS badges
+        ORDER BY musholla ASC, tempat DESC, a.nama
+    ');
     }
 
     public function rekomendasi(string $user): array
