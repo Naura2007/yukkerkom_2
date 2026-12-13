@@ -1,0 +1,179 @@
+<?php
+namespace App\Models;
+
+use App\Libraries\Neo4jClient;
+
+/**
+ * Semua method mengembalikan baris berbentuk:
+ * ['nama' =>, 'sub' => (string|array), 'metric' =>, 'badges' => []]
+ * Method bertanda "relasi" memakai data contoh selama USE_MOCK=true.
+ */
+class YukModel
+{
+    private Neo4jClient $db;
+
+    // Normalisasi jam "HH.MM" -> menit; tutup lewat tengah malam ditambah 1440
+    private const JAM = <<<'Q'
+WITH c, toInteger(split(c.jamBuka,'.')[0])*60+toInteger(split(c.jamBuka,'.')[1]) AS b,
+  toInteger(split(c.jamTutup,'.')[0])*60+toInteger(split(c.jamTutup,'.')[1]) AS t
+WITH c, CASE WHEN t <= b THEN t+1440 ELSE t END AS tutup
+Q;
+
+    public function __construct() { $this->db = new Neo4jClient(); }
+
+    private function relasi(array $contoh, string $method): array
+    {
+        if (env('USE_MOCK', true)) {
+            return $contoh;
+        }
+        throw new \RuntimeException("Relasi belum final: isi Cypher di YukModel::$method() lalu set USE_MOCK=false.");
+    }
+
+    private function row($nama, $sub, $metric): array
+    {
+        return ['nama' => $nama, 'sub' => $sub, 'metric' => $metric, 'badges' => ['Data contoh']];
+    }
+
+    // ---------- Data asli (tidak bergantung relasi) ----------
+    public function stats(): array
+    {
+        $r = $this->db->run('MATCH (c:Cafe) WITH count(c) AS kafe OPTIONAL MATCH (m:Menu) RETURN kafe, count(m) AS menu')[0] ?? [];
+        return ['Kafe' => $r['kafe'] ?? 0, 'Menu' => $r['menu'] ?? 0];
+    }
+
+    public function jelajah(bool $parkir, bool $malam): array
+    {
+    return $this->db->run('MATCH (c:TempatBelajar) WHERE NOT c:Kampus AND ($parkir = false OR c.gratisParkir = true) ' . self::JAM . ' WHERE $malam = false OR tutup >= 1380
+        OPTIONAL MATCH (c)-[:MENYEDIAKAN_MENU]->(m:Minuman) WHERE NOT m.nama STARTS WITH "+"
+        WITH c, percentileDisc(m.harga, 0.5) AS med
+        RETURN c.nama AS nama, c.jamBuka + " - " + c.jamTutup AS sub,
+          CASE WHEN med IS NULL THEN "Tanpa data menu" ELSE "Median minuman Rp" + toString(med) END AS metric,
+          [l IN labels(c) WHERE l <> "TempatBelajar"] +
+            CASE WHEN c.gratisParkir = true THEN ["Parkir gratis"] ELSE [] END AS badges
+        ORDER BY nama', ['parkir' => $parkir, 'malam' => $malam]);
+    }
+
+    // Q3: Ramah Mahasiswa Hemat (syarat Wi-Fi menyusul setelah skema fasilitas final)
+    public function hemat(): array
+    {
+        return $this->db->run('MATCH (c:Cafe {gratisParkir: true})-[:MENYEDIAKAN_MENU]->(f:Makanan),
+              (c)-[:MENYEDIAKAN_MENU]->(d:Minuman)
+            WHERE f.harga + d.harga < 30000 AND NOT f.nama STARTS WITH "Add on" AND NOT d.nama STARTS WITH "+"
+            WITH c, f, d ORDER BY f.harga + d.harga
+            WITH c, collect({mk: f.nama, mn: d.nama, total: f.harga + d.harga}) AS paket
+            WHERE size(paket) >= 2
+            RETURN c.nama AS nama,
+              paket[0].mk + " + " + paket[0].mn + " = Rp" + toString(paket[0].total) AS sub,
+              toString(size(paket)) + " paket" AS metric,
+              ["Parkir gratis", "< Rp30.000"] AS badges
+            ORDER BY size(paket) DESC');
+    }
+
+    // Q2 (bagian daftar kafe): hemat + buka malam
+    public function malam(): array
+    {
+        return $this->db->run('MATCH (c:Cafe) ' . self::JAM . ' WHERE tutup >= 1380
+            MATCH (c)-[:MENYEDIAKAN_MENU]->(m:Minuman) WHERE NOT m.nama STARTS WITH "+"
+            WITH c, percentileDisc(m.harga, 0.5) AS med WHERE med <= 30000
+            RETURN c.nama AS nama, "Tutup " + c.jamTutup AS sub, "Median Rp" + toString(med) AS metric, ["Buka malam"] AS badges
+            ORDER BY med');
+    }
+
+    // Q5 (bagian snack sharing)
+    public function diskusi(): array
+    {
+        return $this->db->run('MATCH (c:Cafe)-[:MENYEDIAKAN_MENU]->(s:Snack)
+            WHERE s.nama =~ "(?i).*(platter|sampler|combo|kombo|bundle|box|sweet potato ball).*"
+            WITH c, collect(DISTINCT s.nama) AS snk
+            RETURN c.nama AS nama, snk[0..3] AS sub, toString(size(snk)) + " menu" AS metric, ["Snack sharing"] AS badges
+            ORDER BY size(snk) DESC');
+    }
+
+    // Q7: degree tanpa relasi menu
+    public function hub(): array
+    {
+        return $this->db->run('MATCH (c:Cafe)
+            WITH c, [(c)-[r]-() WHERE type(r) <> "MENYEDIAKAN_MENU" | r] AS rels
+            RETURN c.nama AS nama, "Koneksi selain menu" AS sub, size(rels) AS metric, [] AS badges
+            ORDER BY metric DESC LIMIT 10');
+    }
+
+    // ---------- Bergantung relasi: data contoh dulu ----------
+    public function transit(): array
+    {
+        return $this->relasi([
+            $this->row('Contoh Kafe A', 'Dari Departemen Teknik Informatika', '3 menit'),
+            $this->row('Contoh Kafe B', 'Dari Departemen Teknik Informatika', '4 menit'),
+        ], __FUNCTION__);
+    }
+
+    public function rute(string $asal, string $tujuan): array
+    {
+        return $this->relasi([$this->row("$asal > Gebang > $tujuan", 'Rute terpendek (contoh)', '12 menit')], __FUNCTION__);
+    }
+
+    public function mushola(): array
+    {
+        return $this->relasi([
+            $this->row('Contoh Kafe C', 'Mushola terdekat: Contoh Masjid (Keputih)', '300 m'),
+            $this->row('Area Mulyosari', 'Area paling minim akses mushola', '0 mushola'),
+        ], __FUNCTION__);
+    }
+
+    public function rekomendasi(string $user): array
+    {
+        return $this->relasi([$this->row('Contoh Tempat X', "Disukai mahasiswa dengan pola mirip $user", 'skor 3')], __FUNCTION__);
+    }
+
+    public function kluster(): array
+    {
+        return $this->relasi([
+            $this->row('Kluster 1', 'Contoh Kafe A, Contoh Kafe B, Contoh Kafe C', '3 kafe'),
+            $this->row('Kluster 2', 'Contoh Kafe D, Contoh Kafe E', '2 kafe'),
+        ], __FUNCTION__);
+    }
+    public function cari(string $tipe, int $tutupMin, int $budget, bool $parkir): array
+    {
+    return $this->db->run('
+        MATCH (c:TempatBelajar)
+        WHERE NOT c:Kampus
+          AND ($tipe = "" OR $tipe IN labels(c))
+          AND ($parkir = false OR c.gratisParkir = true)
+        WITH c,
+          toInteger(split(c.jamBuka,".")[0])*60 + toInteger(split(c.jamBuka,".")[1]) AS buka,
+          toInteger(split(c.jamTutup,".")[0])*60 + toInteger(split(c.jamTutup,".")[1]) AS tutupRaw
+        WITH c, CASE WHEN tutupRaw <= buka THEN tutupRaw + 1440 ELSE tutupRaw END AS tutup
+        WHERE tutup >= $tutupMin
+        OPTIONAL MATCH (c)-[:MENYEDIAKAN_MENU]->(m)
+        WHERE NOT m.nama STARTS WITH "+" AND NOT m.nama STARTS WITH "Add on"
+        WITH c, tutup, min(m.harga) AS minHarga, count(m) AS jumlahMenu
+        WHERE $budget = 0 OR (minHarga IS NOT NULL AND minHarga <= $budget)
+        WITH c, tutup, minHarga, jumlahMenu,
+          CASE WHEN c.gratisParkir = true THEN 2 ELSE 0 END
+          + CASE WHEN tutup >= 1380 THEN 1 ELSE 0 END
+          + CASE WHEN jumlahMenu > 0 THEN 1 ELSE 0 END AS skor
+        RETURN c.nama AS nama,
+          c.jamBuka + " - " + c.jamTutup +
+            CASE WHEN minHarga IS NULL THEN " · belum ada data menu"
+                 ELSE " · menu mulai Rp" + toString(minHarga) END AS sub,
+          "Skor " + toString(skor) AS metric,
+          [l IN labels(c) WHERE l <> "TempatBelajar"]
+            + CASE WHEN c.gratisParkir = true THEN ["Parkir gratis"] ELSE [] END
+            + CASE WHEN tutup >= 1380 THEN ["Buka malam"] ELSE [] END AS badges
+        ORDER BY skor DESC, nama
+        LIMIT 50
+    ', compact('tipe', 'tutupMin', 'budget', 'parkir'));
+    }
+    public function detail(string $nama): array
+    {
+    $info = $this->db->run('MATCH (c:TempatBelajar {nama: $nama})
+        RETURN c.nama AS nama, c.jamBuka AS buka, c.jamTutup AS tutup,
+          c.gratisParkir AS parkir, coalesce(c.rating, 0) AS rating', compact('nama'));
+
+    $menu = $this->db->run('MATCH (c:TempatBelajar {nama: $nama})-[:MENYEDIAKAN_MENU]->(m)
+        RETURN labels(m) AS label, m.nama AS nama, m.harga AS harga
+        ORDER BY m.harga', compact('nama'));
+
+    return [$info[0] ?? null, $menu];
+    }
+}

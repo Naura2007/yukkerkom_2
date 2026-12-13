@@ -1,0 +1,110 @@
+<?php
+namespace App\Controllers;
+
+use App\Models\YukModel;
+
+class Yuk extends BaseController
+{
+    private YukModel $m;
+
+    public function __construct() { $this->m = new YukModel(); }
+
+    private function page(string $menu, string $title, string $desc, callable $fn, array $x = [])
+    {
+        $rows = [];
+        $error = null;
+        try { $rows = $fn(); } catch (\Throwable $e) { $error = $e->getMessage(); }
+        return view('yuk_list', $x + compact('menu', 'title', 'desc', 'rows', 'error'));
+    }
+
+    public function index()
+    {
+    $f = [
+        'tipe'   => (string) $this->request->getGet('tipe'),
+        'tutup'  => (int) $this->request->getGet('tutup'),
+        'budget' => (int) $this->request->getGet('budget'),
+        'parkir' => $this->request->getGet('parkir') === '1',
+    ];
+
+    $rows = [];
+    $error = null;
+    try {
+        $rows = $this->m->cari($f['tipe'], $f['tutup'], $f['budget'], $f['parkir']);
+    } catch (\Throwable $e) {
+        $error = $e->getMessage();
+    }
+
+    $pilihan = [
+        'tipe'   => ['' => 'Semua', 'Cafe' => 'Cafe', 'Perpustakaan' => 'Perpustakaan', 'CoWorkingSpace' => 'Co-working space'],
+        'tutup'  => [0 => 'Bebas', 1260 => '21.00', 1320 => '22.00', 1380 => '23.00', 1440 => '00.00'],
+        'budget' => [0 => 'Bebas', 20000 => 'Rp20.000', 25000 => 'Rp25.000', 30000 => 'Rp30.000'],
+    ];
+
+    return view('yuk_cari', compact('f', 'rows', 'error', 'pilihan') + ['menu' => 'cari', 'title' => 'Cari Tempat']);
+    }
+
+    public function jelajah()
+    {
+        $p = $this->request->getGet('parkir') === '1';
+        $j = $this->request->getGet('malam') === '1';
+        $form = [
+            ['name' => 'parkir', 'label' => 'Parkir', 'options' => ['0' => 'Semua', '1' => 'Gratis'], 'value' => $p ? '1' : '0'],
+            ['name' => 'malam', 'label' => 'Jam tutup', 'options' => ['0' => 'Semua', '1' => 'Mulai 23.00'], 'value' => $j ? '1' : '0'],
+        ];
+        return $this->page('jelajah', 'Jelajah Kafe', 'Cari kafe dengan banyak kriteria', fn() => $this->m->jelajah($p, $j), ['form' => $form]);
+    }
+
+    public function hemat()  { return $this->page('hemat', 'Ramah Mahasiswa Hemat', 'Parkir gratis dan minimal 2 paket makanan + minuman di bawah Rp30.000', fn() => $this->m->hemat()); }
+    public function malam()  { return $this->page('malam', 'Kafe Hemat Jam Malam', 'Tutup mulai 23.00 dengan median harga minuman terjangkau', fn() => $this->m->malam()); }
+    public function diskusi(){ return $this->page('diskusi', 'Cocok untuk Diskusi Kelompok', 'Kafe dengan menu snack untuk berbagi', fn() => $this->m->diskusi()); }
+    public function hub()    { return $this->page('hub', 'Hub Utama', 'Peringkat kafe berdasarkan degree centrality', fn() => $this->m->hub()); }
+    public function transit(){ return $this->page('transit', 'Transit Cepat', 'Kurang dari 5 menit dari kampus, cocok untuk nugas mandiri', fn() => $this->m->transit()); }
+    public function mushola(){ return $this->page('mushola', 'Akses Mushola', 'Mushola terdekat dan area yang paling minim akses', fn() => $this->m->mushola()); }
+    public function kluster(){ return $this->page('kluster', 'Kluster Persaingan', 'Pengelompokan kafe lewat community detection', fn() => $this->m->kluster()); }
+
+    public function rute()
+    {
+        $asal = 'Departemen Teknik Informatika';
+        $tujuan = (string) $this->request->getGet('tujuan');
+        try { $opt = array_column($this->m->malam(), 'nama', 'nama'); } catch (\Throwable $e) { $opt = []; }
+        $form = [['name' => 'tujuan', 'label' => 'Tujuan', 'options' => $opt, 'value' => $tujuan]];
+        return $this->page('rute', 'Rute Malam', 'Rute terpendek dari kampus ke kafe hemat jam malam',
+            fn() => $tujuan !== '' ? $this->m->rute($asal, $tujuan) : [], ['form' => $form]);
+    }
+
+    public function rekomendasi()
+    {
+        $user = (string) $this->request->getGet('user');
+        $opt = ['Mahasiswa A' => 'Mahasiswa A', 'Mahasiswa B' => 'Mahasiswa B', 'Mahasiswa C' => 'Mahasiswa C']; // contoh
+        $form = [['name' => 'user', 'label' => 'Mahasiswa', 'options' => $opt, 'value' => $user]];
+        return $this->page('rekomendasi', 'Rekomendasi Tempat Baru', 'Berdasarkan kemiripan preferensi mahasiswa lain',
+            fn() => $user !== '' ? $this->m->rekomendasi($user) : [], ['form' => $form]);
+    }
+
+    public function detail(string $nama)
+    {
+    $error = null;
+    $info = null;
+    $menu = [];
+    try {
+        [$info, $menu] = $this->m->detail($nama);
+    } catch (\Throwable $e) {
+        $error = $e->getMessage();
+    }
+
+    $kategori = ['Minuman' => [], 'MakananBerat' => [], 'Snack' => []];
+    foreach ($menu as $m) {
+        foreach (array_keys($kategori) as $k) {
+            if (in_array($k, $m['label'], true)) {
+                $kategori[$k][] = $m;
+                break;
+            }
+        }
+    }
+
+    return view('yuk_detail', [
+        'info' => $info, 'kategori' => $kategori, 'error' => $error,
+        'menu' => 'cari', 'title' => $nama,
+    ]);
+    }
+}
