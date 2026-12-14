@@ -12,7 +12,7 @@
     <h1><?= esc($info['nama']) ?></h1>
     <p>Buka <?= esc($info['buka']) ?> – <?= esc($info['tutup']) ?>
       · Rating <?= esc((string) $info['rating']) ?>
-      · <?= $info['parkir'] ? 'Parkir gratis' : 'Info parkir belum tersedia' ?></p>
+      · <?= $info['parkir'] ? 'Parkir gratis' : 'Berbayar' ?></p>
   </section>
 
   <div class="layout">
