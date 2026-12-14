@@ -16,7 +16,7 @@
     'rekomendasi' => ['rekomendasi', 'Rekomendasi'],
   ],
     'Pengelola' => [
-    'hub' => ['hub', 'Hub Utama'], 'kluster' => ['kluster', 'Kluster Persaingan'],
+    'hub' => ['hub', 'Kejenuhan Area'], 'kluster' => ['kluster', 'Kluster Persaingan'],
     'live' => ['live-query', 'Live Query'],
   ],
 ]; ?>
