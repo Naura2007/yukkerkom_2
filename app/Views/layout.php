@@ -11,13 +11,12 @@
   'Mahasiswa' => [
     'cari' => ['/', 'Cari Tempat'], 'jelajah' => ['jelajah', 'Jelajah Tempat'],
     'hemat' => ['hemat', 'Ramah Hemat'], 'malam' => ['malam', 'Kafe Jam Malam'],
-    'diskusi' => ['diskusi', 'Diskusi Kelompok'], 'transit' => ['transit', 'Transit Cepat'],
+    'diskusi' => ['diskusi', 'Kegiatan Bersama'], 'transit' => ['transit', 'Transit Cepat'],
     'rute' => ['rute', 'Rute Malam'], 'mushola' => ['mushola', 'Mushola'],
-    'rekomendasi' => ['rekomendasi', 'Rekomendasi'],
   ],
-    'Pengelola' => [
-    'hub' => ['hub', 'Kejenuhan Area'], 'kluster' => ['kluster', 'Kluster Persaingan'],
-    'live' => ['live-query', 'Live Query'],
+  'Pengelola' => [
+    'hub' => ['hub', 'Hub Utama'], 'kluster' => ['kluster', 'Kluster Persaingan'],
+    'nilai' => ['nilai', 'Rating vs Harga'],
   ],
 ]; ?>
 <div class="app">
