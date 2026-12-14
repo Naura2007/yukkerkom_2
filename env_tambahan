@@ -1,0 +1,8 @@
+CI_ENVIRONMENT = development
+app.baseURL = 'http://localhost:8080/'
+
+NEO4J_HTTP_URL = https://tanyakepadaowner.databases.neo4j.io
+NEO4J_DB = tanyakepadaowner
+NEO4J_USER = tanyakepadaowner
+NEO4J_PASS = tanyakepadaowner
+USE_MOCK = true
