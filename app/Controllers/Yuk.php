@@ -70,21 +70,41 @@ class Yuk extends BaseController
     }
     public function rute()
     {
-        $asal = (string) $this->request->getGet('asal');
-        $opt = [
-            'ITS' => 'ITS',
-            'Keputih' => 'Keputih',
-            'Mulyosari' => 'Mulyosari',
-            'Gubeng' => 'Gubeng',
-            'Semolowaru' => 'Semolowaru',
-            'Dharmahusada' => 'Dharmahusada',
-            'Gebang' => 'Gebang',
-            'Klampis' => 'Klampis',
-            'Manyar S.' => 'Manyar S.',
-        ];
-        $form = [['name' => 'asal', 'label' => 'Area Asal', 'options' => $opt, 'value' => $asal]];
-        return $this->page('rute', 'Rute Malam', 'Rute terpendek dari area asal ke kafe hemat jam malam',
-            fn() => $asal !== '' ? $this->m->rute($asal) : [], ['form' => $form]);
+    $asal = (string) $this->request->getGet('asal');
+    $opt = [
+        'ITS' => 'ITS',
+        'Keputih' => 'Keputih',
+        'Mulyosari' => 'Mulyosari',
+        'Gubeng' => 'Gubeng',
+        'Semolowaru' => 'Semolowaru',
+        'Dharmahusada' => 'Dharmahusada',
+        'Gebang' => 'Gebang',
+        'Klampis' => 'Klampis',
+        'Manyar S.' => 'Manyar S.',
+    ];
+
+    // Approximate centers, [lat, lng]. Adjust to your exact points.
+    $coords = [
+        'ITS'          => [-7.2819, 112.7948],
+        'Keputih'      => [-7.2937, 112.8028],
+        'Mulyosari'    => [-7.2663, 112.7954],
+        'Gubeng'       => [-7.2755, 112.7518],
+        'Semolowaru'   => [-7.3000, 112.7747],
+        'Dharmahusada' => [-7.2682, 112.7575],
+        'Gebang'       => [-7.2790, 112.7900],
+        'Klampis'      => [-7.2893, 112.7826],
+        'Manyar S.'    => [-7.2840, 112.7690],
+    ];
+
+    $form = [['name' => 'asal', 'label' => 'Area Asal', 'options' => $opt, 'value' => $asal]];
+
+    return $this->page('rute', 'Rute Malam', 'Rute terpendek dari area asal ke kafe hemat jam malam',
+        fn() => $asal !== '' ? $this->m->rute($asal) : [],
+        [
+            'form'  => $form,
+            'areas' => $coords,
+            'focus' => $coords[$asal] ?? null,
+        ]);
     }
 
     public function rekomendasi()

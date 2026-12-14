@@ -46,7 +46,21 @@
 <?= $this->endSection() ?>
 <?= $this->section('scripts') ?>
 <script>
-const map = L.map('map').setView([-7.2819, 112.7948], 13);
-L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {attribution: '&copy; OpenStreetMap'}).addTo(map);
+  const AREAS = <?= json_encode($areas ?? []) ?>;
+  const FOCUS = <?= json_encode($focus ?? null) ?>;
+
+  const map = L.map('map').setView(FOCUS || [-7.2819, 112.7948], FOCUS ? 15 : 13);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {attribution: '&copy; OpenStreetMap'}).addTo(map);
+  // Focus after the form was submitted
+  if (FOCUS) map.flyTo(FOCUS, 15, { duration: 0.8 });
+
+  // Focus immediately when the dropdown changes (before submit)
+  const sel = document.querySelector('[name="asal"]');
+  if (sel) {
+    sel.addEventListener('change', () => {
+      const c = AREAS[sel.value];
+      map.flyTo(c || [-7.2819, 112.7948], c ? 15 : 13, { duration: 0.8 });
+    });
+  }
 </script>
 <?= $this->endSection() ?>
