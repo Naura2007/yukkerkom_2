@@ -105,35 +105,40 @@ Q;
     public function transit(): array
     {
     return $this->db->run('
-        MATCH (k:TempatBelajar {nama: $kampus})-[:BERLOKASI_DI]->(a:Area)<-[:BERLOKASI_DI]-(t:TempatBelajar)
+        MATCH (k:TempatBelajar {nama: $kampus})-[:BERLOKASI_DI]->(ak:Area)
+        MATCH (t:TempatBelajar)-[:BERLOKASI_DI]->(at:Area)
         WHERE t <> k AND NOT t:Kampus
+        MATCH p = (ak)-[:BERDEKATAN_DENGAN*0..2]-(at)
+        WITH t, p ORDER BY length(p)
+        WITH t, head(collect(p)) AS terdekat
+        WHERE length(terdekat) <= 1
         MATCH (t)-[:COCOK_UNTUK]->(act:Aktivitas)
-        WHERE act.nama IN ["Belajar Sendiri", "Kerja Kelompok"]
-        WITH t, collect(DISTINCT a.nama) AS areas, collect(DISTINCT act.nama) AS aktivitas
+        WITH t, terdekat, collect(DISTINCT act.nama) AS aktivitas
+        WITH t, aktivitas, length(terdekat) AS langkah, [n IN nodes(terdekat) | n.nama] AS rute
         RETURN t.nama AS nama,
-          "Satu area dengan kampus: " + areas[0] AS sub,
-          "0 langkah area" AS metric,
-          aktivitas AS badges
-        ORDER BY t.nama
+          CASE WHEN langkah = 0 THEN "Satu area dengan kampus: " + rute[0]
+               ELSE reduce(acc = rute[0], n IN tail(rute) | acc + " → " + n)
+          END AS sub,
+          CASE WHEN langkah = 0 THEN "0 langkah area" ELSE toString(langkah) + " langkah area" END AS metric,
+          aktivitas AS badges,
+          langkah AS urutan
+        ORDER BY urutan, nama
     ', ['kampus' => self::KAMPUS]);
     }
-
     public function rute(string $asal, string $tujuan): array
     {
     return $this->db->run('
         MATCH (s:TempatBelajar {nama: $asal})-[:BERLOKASI_DI]->(a1:Area)
         MATCH (t:TempatBelajar {nama: $tujuan})-[:BERLOKASI_DI]->(a2:Area)
-        OPTIONAL MATCH p = shortestPath((a1)-[:BERDEKATAN_DENGAN*..10]-(a2))
-        WHERE a1 <> a2
-        WITH t, a1, a2, p, CASE WHEN a1 = a2 THEN 0 ELSE length(p) END AS hop
-        WHERE hop IS NOT NULL
-        ORDER BY hop
-        LIMIT 1
+        MATCH p = (a1)-[:BERDEKATAN_DENGAN*0..8]-(a2)
+        WITH t, p ORDER BY length(p)
+        WITH t, head(collect(p)) AS terdekat
+        WITH t, terdekat, length(terdekat) AS langkah, [n IN nodes(terdekat) | n.nama] AS rute
         RETURN t.nama AS nama,
-          CASE WHEN a1 = a2 THEN a1.nama
-               ELSE reduce(acc = head(nodes(p)).nama, n IN tail(nodes(p)) | acc + " → " + n.nama) END AS sub,
-          CASE WHEN hop = 0 THEN "Satu area" ELSE toString(hop) + " langkah area" END AS metric,
-          ["Antar-area"] AS badges
+          reduce(acc = rute[0], n IN tail(rute) | acc + " → " + n) AS sub,
+          CASE WHEN langkah = 0 THEN "Satu area" ELSE toString(langkah) + " langkah area" END AS metric,
+          ["Antar-area"] AS badges,
+          langkah AS urutan
     ', ['asal' => $asal, 'tujuan' => $tujuan]);
     }
 

@@ -58,7 +58,7 @@ class Yuk extends BaseController
     public function malam()  { return $this->page('malam', 'Kafe Hemat Jam Malam', 'Tutup mulai 23.00 dengan median harga minuman terjangkau', fn() => $this->m->malam()); }
     public function diskusi(){ return $this->page('diskusi', 'Cocok untuk Diskusi Kelompok', 'Kafe dengan menu snack untuk berbagi', fn() => $this->m->diskusi()); }
     public function hub()    { return $this->page('hub', 'Hub Utama', 'Peringkat kafe berdasarkan degree centrality', fn() => $this->m->hub()); }
-    public function transit(){ return $this->page('transit', 'Transit Cepat', 'Kurang dari 5 menit dari kampus, cocok untuk nugas mandiri', fn() => $this->m->transit()); }
+    public function transit(){ return $this->page('transit', 'Transit Cepat', 'Kurang dari 10 menit dari kampus', fn() => $this->m->transit()); }
     public function kluster(){ return $this->page('kluster', 'Kluster Persaingan', 'Pengelompokan kafe lewat community detection', fn() => $this->m->kluster()); }
 
     public function mushola()
