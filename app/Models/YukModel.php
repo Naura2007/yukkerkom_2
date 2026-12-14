@@ -160,6 +160,9 @@ class YukModel
     {
     return $this->db->run('
         MATCH (a:Area)
+            WHERE NOT EXISTS {
+                MATCH (a{nama:"ITS"})
+            }
         OPTIONAL MATCH (t:Cafe)-[:BERLOKASI_DI]->(a)
         WITH a, collect(DISTINCT t) AS daftarTempat
         UNWIND (CASE WHEN size(daftarTempat) = 0 THEN [null] ELSE daftarTempat END) AS t
