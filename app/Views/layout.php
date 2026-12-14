@@ -15,8 +15,9 @@
     'rute' => ['rute', 'Rute Malam'], 'mushola' => ['mushola', 'Mushola'],
     'rekomendasi' => ['rekomendasi', 'Rekomendasi'],
   ],
-  'Pengelola' => [
+    'Pengelola' => [
     'hub' => ['hub', 'Hub Utama'], 'kluster' => ['kluster', 'Kluster Persaingan'],
+    'live' => ['live-query', 'Live Query'],
   ],
 ]; ?>
 <div class="app">
