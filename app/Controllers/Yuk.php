@@ -70,12 +70,21 @@ class Yuk extends BaseController
     }
     public function rute()
     {
-        $asal = 'Departemen Teknik Informatika';
-        $tujuan = (string) $this->request->getGet('tujuan');
-        try { $opt = array_column($this->m->malam(), 'nama', 'nama'); } catch (\Throwable $e) { $opt = []; }
-        $form = [['name' => 'tujuan', 'label' => 'Tujuan', 'options' => $opt, 'value' => $tujuan]];
-        return $this->page('rute', 'Rute Malam', 'Rute terpendek dari kampus ke kafe hemat jam malam',
-            fn() => $tujuan !== '' ? $this->m->rute($asal, $tujuan) : [], ['form' => $form]);
+        $asal = (string) $this->request->getGet('asal');
+        $opt = [
+            'ITS' => 'ITS',
+            'Keputih' => 'Keputih',
+            'Mulyosari' => 'Mulyosari',
+            'Gubeng' => 'Gubeng',
+            'Semolowaru' => 'Semolowaru',
+            'Dharmahusada' => 'Dharmahusada',
+            'Gebang' => 'Gebang',
+            'Klampis' => 'Klampis',
+            'Manyar S.' => 'Manyar S.',
+        ];
+        $form = [['name' => 'asal', 'label' => 'Area Asal', 'options' => $opt, 'value' => $asal]];
+        return $this->page('rute', 'Rute Malam', 'Rute terpendek dari area asal ke kafe hemat jam malam',
+            fn() => $asal !== '' ? $this->m->rute($asal) : [], ['form' => $form]);
     }
 
     public function rekomendasi()

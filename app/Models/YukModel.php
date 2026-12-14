@@ -12,7 +12,11 @@ class YukModel
 {
     private Neo4jClient $db;
     private const KAMPUS = 'Departemen Teknik Informatika';
-    
+    private const JAM = <<<'Q'
+        WITH c, toInteger(split(c.jamBuka,'.')[0])*60+toInteger(split(c.jamBuka,'.')[1]) AS b,
+        toInteger(split(c.jamTutup,'.')[0])*60+toInteger(split(c.jamTutup,'.')[1]) AS t
+        WITH c, CASE WHEN t <= b THEN t+1440 ELSE t END AS tutup
+        Q;
     public function __construct() { $this->db = new Neo4jClient(); }
 
     private function relasi(array $contoh, string $method): array
@@ -130,21 +134,24 @@ class YukModel
         ORDER BY urutan, nama
     ', ['kampus' => self::KAMPUS]);
     }
-    public function rute(string $asal, string $tujuan): array
+    public function rute(string $asal): array
     {
     return $this->db->run('
-        MATCH (s:TempatBelajar {nama: $asal})-[:BERLOKASI_DI]->(a1:Area)
-        MATCH (t:TempatBelajar {nama: $tujuan})-[:BERLOKASI_DI]->(a2:Area)
-        MATCH p = (a1)-[:BERDEKATAN_DENGAN*0..8]-(a2)
-        WITH t, p ORDER BY length(p)
-        WITH t, head(collect(p)) AS terdekat
-        WITH t, terdekat, length(terdekat) AS langkah, [n IN nodes(terdekat) | n.nama] AS rute
-        RETURN t.nama AS nama,
+        MATCH (c:Cafe) ' . self::JAM . ' WHERE tutup >= 1380
+        MATCH (c)-[:MENYEDIAKAN_MENU]->(m:Minuman) WHERE NOT m.nama STARTS WITH "+"
+        WITH c, percentileDisc(m.harga, 0.5) AS med
+        WHERE med <= 30000
+        MATCH (a1:Area {nama: $asal})
+        MATCH (c)-[:BERLOKASI_DI]->(a2:Area)
+        MATCH p = shortestPath((a1)-[:BERDEKATAN_DENGAN*0..8]-(a2))
+        WITH c, med, length(p) AS langkah, [n IN nodes(p) | n.nama] AS rute
+        RETURN c.nama AS nama,
           reduce(acc = rute[0], n IN tail(rute) | acc + " → " + n) AS sub,
           CASE WHEN langkah = 0 THEN "Satu area" ELSE toString(langkah) + " langkah area" END AS metric,
-          ["Antar-area"] AS badges,
+          ["Buka malam", "Median ≤ Rp30.000"] AS badges,
           langkah AS urutan
-    ', ['asal' => $asal, 'tujuan' => $tujuan]);
+        ORDER BY urutan, med, nama
+    ', ['asal' => $asal]);
     }
 
     public function mushola(): array
