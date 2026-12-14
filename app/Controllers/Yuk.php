@@ -56,11 +56,42 @@ class Yuk extends BaseController
 
     public function hemat()  { return $this->page('hemat', 'Ramah Mahasiswa Hemat', 'Parkir gratis dan minimal 2 paket makanan + minuman di bawah Rp40.000', fn() => $this->m->hemat()); }
     public function malam()  { return $this->page('malam', 'Kafe Hemat Jam Malam', 'Tutup mulai 23.00 dengan median harga minuman terjangkau', fn() => $this->m->malam()); }
-    public function diskusi(){ return $this->page('diskusi', 'Cocok untuk Diskusi Kelompok', 'Kafe dengan menu snack untuk berbagi', fn() => $this->m->diskusi()); }
-    public function hub()    { return $this->page('hub', 'Kejenuhan Pasar per Area', 'Pemetaan kepadatan kafe dan rata-rata harga menu di tiap area sekitar kampus', fn() => $this->m->kejenuhan()); }
+    public function diskusi()
+    {
+        return $this->page('diskusi', 'Cocok untuk Kegiatan Bersama',
+            'Kafe dengan menu snack untuk berbagi. Badge "Area outdoor" menunjukkan kafe yang punya area terbuka.',
+            fn() => $this->m->diskusi());
+    }    public function hub()    { return $this->page('hub', 'Kejenuhan Pasar per Area', 'Pemetaan kepadatan kafe dan rata-rata harga menu di tiap area sekitar kampus', fn() => $this->m->kejenuhan()); }
     public function transit(){ return $this->page('transit', 'Transit Cepat', 'Kurang dari 10 menit dari kampus', fn() => $this->m->transit()); }
     public function kluster(){ return $this->page('kluster', 'Kluster Persaingan', 'Pengelompokan kafe lewat community detection', fn() => $this->m->kluster()); }
 
+    public function nilai()
+    {
+    $area = (string) $this->request->getGet('area');
+
+    $opsi = ['' => 'Semua area'];
+    $errorArea = null;
+    try {
+        foreach ($this->m->daftarArea() as $a) {
+            $opsi[$a] = $a;
+        }
+    } catch (\Throwable $e) {
+        $errorArea = 'Daftar area gagal dimuat: ' . $e->getMessage();
+    }
+
+    $form = [['name' => 'area', 'label' => 'Area', 'options' => $opsi, 'value' => $area]];
+
+    return view('yuk_list', [
+        'menu'   => 'nilai',
+        'title'  => 'Rating Tinggi, Harga Minuman Murah',
+        'desc'   => 'Kafe dengan rating di atas rata-rata areanya dan harga minuman lebih murah dari rata-rata area',
+        'rows'   => $this->m->ratingVsHarga($area),
+        'error'  => $errorArea,
+        'form'   => $form,
+        'stats'  => [],
+    ]);
+    }
+  
     public function mushola()
     {
     $area = [];

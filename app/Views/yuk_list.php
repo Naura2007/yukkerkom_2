@@ -5,7 +5,6 @@
   <?php foreach (($form ?? []) as $f): ?>
     <label class="pill"><?= esc($f['label']) ?>
       <select name="<?= esc($f['name']) ?>">
-        <?php if ($f['value'] === '' ): ?><option value="">Pilih...</option><?php endif ?>
         <?php foreach ($f['options'] as $k => $v): ?>
           <option value="<?= esc((string) $k) ?>" <?= (string) $k === (string) $f['value'] ? 'selected' : '' ?>><?= esc((string) $v) ?></option>
         <?php endforeach ?>

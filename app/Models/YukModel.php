@@ -82,11 +82,18 @@ class YukModel
     // Q5 (bagian snack sharing)
     public function diskusi(): array
     {
-        return $this->db->run('MATCH (c:Cafe)-[:MENYEDIAKAN_MENU]->(s:Snack)
-            WHERE s.nama =~ "(?i).*(platter|sampler|combo|kombo|bundle|box|sweet potato ball).*"
-            WITH c, collect(DISTINCT s.nama) AS snk
-            RETURN c.nama AS nama, snk[0..3] AS sub, toString(size(snk)) + " menu" AS metric, ["Snack sharing"] AS badges
-            ORDER BY size(snk) DESC');
+    return $this->db->run('
+        MATCH (c:Cafe)-[:MENYEDIAKAN_MENU]->(s:Snack)
+        WHERE s.nama =~ "(?i).*(platter|sampler|combo|kombo|bundle|box|sweet potato ball).*"
+        WITH c, collect(DISTINCT s.nama) AS snk
+        RETURN c.nama AS nama,
+          snk[0..3] AS sub,
+          toString(size(snk)) + " menu" AS metric,
+          CASE WHEN c.adaOutdoor = true THEN ["Snack sharing", "Area outdoor"]
+               ELSE ["Snack sharing", "Tanpa outdoor"] END AS badges,
+          size(snk) AS urutan
+        ORDER BY urutan DESC, c.adaOutdoor DESC, c.nama
+    ');
     }
 
     // Q7: Pemetaan tingkat kejenuhan persaingan kafe per area
@@ -255,5 +262,39 @@ class YukModel
         ORDER BY m.harga', compact('nama'));
 
     return [$info[0] ?? null, $menu];
+    }
+    public function ratingVsHarga(string $area = ''): array
+    {
+    return $this->db->run('
+        MATCH (c:Cafe)-[:BERLOKASI_DI]->(a:Area)
+        WHERE ($area = "" OR a.nama = $area) AND c.rating IS NOT NULL
+        MATCH (c)-[:MENYEDIAKAN_MENU]->(m:Minuman)
+        WHERE NOT m.nama STARTS WITH "+"
+          AND NOT toLower(m.nama) CONTAINS "bundle" AND NOT toLower(m.nama) CONTAINS "seliter"
+          AND NOT toLower(m.nama) CONTAINS "goodness" AND NOT toLower(m.nama) CONTAINS "1 l"
+          AND NOT toLower(m.nama) CONTAINS "1l" AND NOT toLower(m.nama) CONTAINS "700 ml"
+        WITH a, c, avg(m.harga) AS hk
+        WITH a, collect({c: c, hk: hk}) AS xs
+        WHERE size(xs) >= 2
+        UNWIND xs AS x
+        WITH a, x.c AS c, x.hk AS hk, xs,
+          reduce(s = 0.0, y IN xs | s + toFloat(y.c.rating)) / size(xs) AS rArea,
+          reduce(s = 0.0, y IN xs | s + toFloat(y.hk)) / size(xs) AS hArea
+        WITH a, c, hk, rArea, hArea,
+          (toFloat(c.rating) - rArea) - (hk - hArea) / 10000.0 AS skor
+        RETURN c.nama AS nama,
+          a.nama + " · minuman rata-rata Rp" + toString(toInteger(round(hk)))
+            + " (rata-rata area Rp" + toString(toInteger(round(hArea))) + ")" AS sub,
+          c.rating AS metric,
+          CASE WHEN toFloat(c.rating) > rArea AND hk < hArea
+               THEN ["Rating & harga unggul"] ELSE ["Peringkat area"] END AS badges,
+          skor AS skorNum
+        ORDER BY skorNum DESC, nama
+    ', ['area' => $area]);
+    }
+    public function daftarArea(): array
+    {
+    $rows = $this->db->run('MATCH (a:Area) WHERE a.nama <> "ITS" RETURN a.nama AS nama ORDER BY nama');
+    return array_column($rows, 'nama');
     }
 }
