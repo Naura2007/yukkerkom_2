@@ -65,7 +65,7 @@ class Yuk extends BaseController
     {
     $area = [];
     try { $area = $this->m->areaMinimMushola(); } catch (\Throwable $e) {}
-    return $this->page('mushola', 'Akses Mushola', 'Mushola terdekat per kafe dan area yang paling minim akses',
+    return $this->page('mushola', 'Akses Mushola', '',
         fn() => $this->m->mushola(), compact('area'));
     }
     public function rute()
