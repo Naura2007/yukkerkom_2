@@ -85,13 +85,23 @@ class YukModel
             ORDER BY size(snk) DESC');
     }
 
-    // Q7: degree tanpa relasi menu
-    public function hub(): array
+    // Q7: Pemetaan tingkat kejenuhan persaingan kafe per area
+    public function kejenuhan(): array
     {
-        return $this->db->run('MATCH (c:Cafe)
-            WITH c, [(c)-[r]-() WHERE type(r) <> "MENYEDIAKAN_MENU" | r] AS rels
-            RETURN c.nama AS nama, "Koneksi selain menu" AS sub, size(rels) AS metric, [] AS badges
-            ORDER BY metric DESC LIMIT 10');
+        return $this->db->run('
+            MATCH (a:Area)<-[:BERLOKASI_DI]-(c:Cafe)
+            OPTIONAL MATCH (c)-[:MENYEDIAKAN_MENU]->(m:Menu)
+            WITH a, count(DISTINCT c) AS jumlahCafe, round(avg(m.harga)) AS avgHarga
+            RETURN a.nama AS nama,
+                "Rata-rata menu ~Rp" + toString(toInteger(coalesce(avgHarga, 0))) AS sub,
+                toString(jumlahCafe) + " kafe" AS metric,
+                CASE
+                    WHEN jumlahCafe >= 6 THEN ["Persaingan Padat", "Zona Utama"]
+                    WHEN jumlahCafe >= 3 THEN ["Persaingan Sedang"]
+                    ELSE ["Peluang Terbuka"]
+                END AS badges
+            ORDER BY jumlahCafe DESC, a.nama ASC
+        ');
     }
 
     // ---------- Bergantung relasi: data contoh dulu ----------
