@@ -82,11 +82,18 @@ class YukModel
     // Q5 (bagian snack sharing)
     public function diskusi(): array
     {
-        return $this->db->run('MATCH (c:Cafe)-[:MENYEDIAKAN_MENU]->(s:Snack)
-            WHERE s.nama =~ "(?i).*(platter|sampler|combo|kombo|bundle|box|sweet potato ball).*"
-            WITH c, collect(DISTINCT s.nama) AS snk
-            RETURN c.nama AS nama, snk[0..3] AS sub, toString(size(snk)) + " menu" AS metric, ["Snack sharing"] AS badges
-            ORDER BY size(snk) DESC');
+    return $this->db->run('
+        MATCH (c:Cafe)-[:MENYEDIAKAN_MENU]->(s:Snack)
+        WHERE s.nama =~ "(?i).*(platter|sampler|combo|kombo|bundle|box|sweet potato ball).*"
+        WITH c, collect(DISTINCT s.nama) AS snk
+        RETURN c.nama AS nama,
+          snk[0..3] AS sub,
+          toString(size(snk)) + " menu" AS metric,
+          CASE WHEN c.adaOutdoor = true THEN ["Snack sharing", "Area outdoor"]
+               ELSE ["Snack sharing", "Tanpa outdoor"] END AS badges,
+          size(snk) AS urutan
+        ORDER BY urutan DESC, c.adaOutdoor DESC, c.nama
+    ');
     }
 
     // Q7: Pemetaan tingkat kejenuhan persaingan kafe per area
@@ -154,6 +161,131 @@ class YukModel
     ', ['asal' => $asal]);
     }
 
+    // Q8: Pembagian kluster persaingan kafe via Louvain Community Detection
+    public function kluster(): array
+    {
+        $cafes = $this->db->run('
+            MATCH (c:Cafe)
+            OPTIONAL MATCH (c)-[:BERLOKASI_DI]->(a:Area)
+            OPTIONAL MATCH (c)-[:MENYEDIAKAN_MENU]->(m:Menu)
+            RETURN c.nama AS nama, a.nama AS area, round(avg(m.harga)) AS avgHarga
+        ');
+
+        $edges = $this->db->run('
+            MATCH (c1:Cafe)-[r:BERSAING_DENGAN]->(c2:Cafe)
+            RETURN c1.nama AS src, c2.nama AS dst, coalesce(r.weight, 1) AS weight
+        ');
+
+        $adj = [];
+        $k = [];       // Weighted degree tiap node
+        $comm = [];    // Komunitas saat ini
+        $tot = [];     // Total weighted degree per komunitas
+        $info = [];
+        $m2 = 0.0;     // 2 * total bobot seluruh edge
+
+        foreach ($cafes as $row) {
+            $nama = $row['nama'];
+            $adj[$nama] = [];
+            $k[$nama] = 0.0;
+            $comm[$nama] = $nama;
+            $tot[$nama] = 0.0;
+            $info[$nama] = [
+                'area'  => $row['area'] ?? 'Lainnya',
+                'harga' => (int) ($row['avgHarga'] ?? 0)
+            ];
+        }
+
+        foreach ($edges as $edge) {
+            $u = $edge['src'];
+            $v = $edge['dst'];
+            $w = (float) $edge['weight'];
+            if (isset($adj[$u]) && isset($adj[$v]) && $u !== $v) {
+                $adj[$u][$v] = ($adj[$u][$v] ?? 0.0) + $w;
+                $adj[$v][$u] = ($adj[$v][$u] ?? 0.0) + $w;
+                $k[$u] += $w;
+                $k[$v] += $w;
+                $tot[$u] += $w;
+                $tot[$v] += $w;
+                $m2 += 2.0 * $w;
+            }
+        }
+
+        // Fase 1 Louvain: Optimasi Modularity lokal hingga konvergen
+        if ($m2 > 0) {
+            $nodes = array_keys($adj);
+            $improved = true;
+            $maxIter = 30;
+
+            while ($improved && $maxIter-- > 0) {
+                $improved = false;
+                foreach ($nodes as $i) {
+                    if (empty($adj[$i])) continue;
+
+                    $ci = $comm[$i];
+                    $ki = $k[$i];
+
+                    // Hitung total bobot koneksi node i ke masing-masing komunitas tetangga
+                    $kIn = [];
+                    foreach ($adj[$i] as $j => $w) {
+                        $cj = $comm[$j];
+                        $kIn[$cj] = ($kIn[$cj] ?? 0.0) + $w;
+                    }
+
+                    // Lepaskan node i sementara dari komunitas asalnya
+                    $tot[$ci] -= $ki;
+                    $kInOld = $kIn[$ci] ?? 0.0;
+
+                    $bestComm = $ci;
+                    $bestGain = 0.0;
+
+                    foreach ($kIn as $targetComm => $kInTarget) {
+                        // Delta Q Modularity
+                        $gain = ($kInTarget - $kInOld) - ($ki * ($tot[$targetComm] - $tot[$ci])) / $m2;
+                        if ($gain > $bestGain + 1e-9) {
+                            $bestGain = $gain;
+                            $bestComm = $targetComm;
+                        }
+                    }
+
+                    // Masukkan node i ke komunitas terbaik
+                    $comm[$i] = $bestComm;
+                    $tot[$bestComm] += $ki;
+
+                    if ($bestComm !== $ci) {
+                        $improved = true;
+                    }
+                }
+            }
+        }
+
+        // Kelompokkan anggota tiap kluster & format untuk tampilan kartu UI
+        $clusters = [];
+        foreach ($comm as $cafe => $clusterId) {
+            $clusters[$clusterId][] = $cafe;
+        }
+
+        usort($clusters, fn($a, $b) => count($b) <=> count($a));
+
+        $hasil = [];
+        foreach ($clusters as $idx => $anggota) {
+            sort($anggota);
+            $areas = array_unique(array_map(fn($c) => $info[$c]['area'], $anggota));
+            $avgClusterHarga = (int) round(array_sum(array_map(fn($c) => $info[$c]['harga'], $anggota)) / count($anggota));
+
+            $hasil[] = [
+                'nama'   => 'Kluster Persaingan #' . ($idx + 1),
+                'sub'    => implode(', ', $anggota),
+                'metric' => count($anggota) . ' kafe',
+                'badges' => [
+                    'Area: ' . implode(' & ', $areas),
+                    'Rata-rata ~Rp' . number_format($avgClusterHarga, 0, ',', '.')
+                ]
+            ];
+        }
+
+        return $hasil;
+    }
+
     public function mushola(): array
     {
     return $this->db->run('
@@ -205,13 +337,6 @@ class YukModel
         return $this->relasi([$this->row('Contoh Tempat X', "Disukai mahasiswa dengan pola mirip $user", 'skor 3')], __FUNCTION__);
     }
 
-    public function kluster(): array
-    {
-        return $this->relasi([
-            $this->row('Kluster 1', 'Contoh Kafe A, Contoh Kafe B, Contoh Kafe C', '3 kafe'),
-            $this->row('Kluster 2', 'Contoh Kafe D, Contoh Kafe E', '2 kafe'),
-        ], __FUNCTION__);
-    }
     public function cari(string $tipe, int $tutupMin, int $budget, bool $parkir): array
     {
     return $this->db->run('
@@ -255,5 +380,39 @@ class YukModel
         ORDER BY m.harga', compact('nama'));
 
     return [$info[0] ?? null, $menu];
+    }
+    public function ratingVsHarga(string $area = ''): array
+    {
+    return $this->db->run('
+        MATCH (c:Cafe)-[:BERLOKASI_DI]->(a:Area)
+        WHERE ($area = "" OR a.nama = $area) AND c.rating IS NOT NULL
+        MATCH (c)-[:MENYEDIAKAN_MENU]->(m:Minuman)
+        WHERE NOT m.nama STARTS WITH "+"
+          AND NOT toLower(m.nama) CONTAINS "bundle" AND NOT toLower(m.nama) CONTAINS "seliter"
+          AND NOT toLower(m.nama) CONTAINS "goodness" AND NOT toLower(m.nama) CONTAINS "1 l"
+          AND NOT toLower(m.nama) CONTAINS "1l" AND NOT toLower(m.nama) CONTAINS "700 ml"
+        WITH a, c, avg(m.harga) AS hk
+        WITH a, collect({c: c, hk: hk}) AS xs
+        WHERE size(xs) >= 2
+        UNWIND xs AS x
+        WITH a, x.c AS c, x.hk AS hk, xs,
+          reduce(s = 0.0, y IN xs | s + toFloat(y.c.rating)) / size(xs) AS rArea,
+          reduce(s = 0.0, y IN xs | s + toFloat(y.hk)) / size(xs) AS hArea
+        WITH a, c, hk, rArea, hArea,
+          (toFloat(c.rating) - rArea) - (hk - hArea) / 10000.0 AS skor
+        RETURN c.nama AS nama,
+          a.nama + " · minuman rata-rata Rp" + toString(toInteger(round(hk)))
+            + " (rata-rata area Rp" + toString(toInteger(round(hArea))) + ")" AS sub,
+          c.rating AS metric,
+          CASE WHEN toFloat(c.rating) > rArea AND hk < hArea
+               THEN ["Rating & harga unggul"] ELSE ["Peringkat area"] END AS badges,
+          skor AS skorNum
+        ORDER BY skorNum DESC, nama
+    ', ['area' => $area]);
+    }
+    public function daftarArea(): array
+    {
+    $rows = $this->db->run('MATCH (a:Area) WHERE a.nama <> "ITS" RETURN a.nama AS nama ORDER BY nama');
+    return array_column($rows, 'nama');
     }
 }
