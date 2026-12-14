@@ -12,14 +12,7 @@ class YukModel
 {
     private Neo4jClient $db;
     private const KAMPUS = 'Departemen Teknik Informatika';
-
-    // Normalisasi jam "HH.MM" -> menit; tutup lewat tengah malam ditambah 1440
-    private const JAM = <<<'Q'
-WITH c, toInteger(split(c.jamBuka,'.')[0])*60+toInteger(split(c.jamBuka,'.')[1]) AS b,
-  toInteger(split(c.jamTutup,'.')[0])*60+toInteger(split(c.jamTutup,'.')[1]) AS t
-WITH c, CASE WHEN t <= b THEN t+1440 ELSE t END AS tutup
-Q;
-
+    
     public function __construct() { $this->db = new Neo4jClient(); }
 
     private function relasi(array $contoh, string $method): array
@@ -108,20 +101,22 @@ Q;
         MATCH (k:TempatBelajar {nama: $kampus})-[:BERLOKASI_DI]->(ak:Area)
         MATCH (t:TempatBelajar)-[:BERLOKASI_DI]->(at:Area)
         WHERE t <> k AND NOT t:Kampus
+        MATCH (t)-[r:TERHUBUNG_KE]-(k)
+        WHERE r.jarakMeter < 4000
         MATCH p = (ak)-[:BERDEKATAN_DENGAN*0..2]-(at)
-        WITH t, p ORDER BY length(p)
-        WITH t, head(collect(p)) AS terdekat
+        WITH t, k, r, p ORDER BY length(p)
+        WITH t, r, head(collect(p)) AS terdekat
         WHERE length(terdekat) <= 1
         MATCH (t)-[:COCOK_UNTUK]->(act:Aktivitas)
-        WITH t, terdekat, collect(DISTINCT act.nama) AS aktivitas
-        WITH t, aktivitas, length(terdekat) AS langkah, [n IN nodes(terdekat) | n.nama] AS rute
+        WITH t, r, terdekat, collect(DISTINCT act.nama) AS aktivitas
+        WITH t, r, aktivitas, length(terdekat) AS langkah, [n IN nodes(terdekat) | n.nama] AS rute
         RETURN t.nama AS nama,
           CASE WHEN langkah = 0 THEN "Satu area dengan kampus: " + rute[0]
                ELSE reduce(acc = rute[0], n IN tail(rute) | acc + " → " + n)
           END AS sub,
-          CASE WHEN langkah = 0 THEN "0 langkah area" ELSE toString(langkah) + " langkah area" END AS metric,
+          toString(round(toFloat(r.jarakMeter) / 1000 / 30 * 60)) + " menit" AS metric,
           aktivitas AS badges,
-          langkah AS urutan
+          r.jarakMeter AS urutan
         ORDER BY urutan, nama
     ', ['kampus' => self::KAMPUS]);
     }
