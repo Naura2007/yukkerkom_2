@@ -176,13 +176,20 @@ class YukModel
         OPTIONAL MATCH (t:Cafe)-[:BERLOKASI_DI]->(a)
         WITH a, collect(DISTINCT t) AS daftarTempat
         UNWIND (CASE WHEN size(daftarTempat) = 0 THEN [null] ELSE daftarTempat END) AS t
-        OPTIONAL MATCH (t)-[:MEMILIKI_FASILITAS|MUSHOLA_TERDEKAT]->(m:Mushola)
-        WITH a, size(daftarTempat) AS tempat, count(DISTINCT m) AS musholla
+        OPTIONAL MATCH (t)-[:MEMILIKI_FASILITAS]->(m:Mushola)
+        WITH a, daftarTempat, t, count(DISTINCT m) > 0 AS punyaMushola
+        WITH a,
+             size(daftarTempat) AS tempat,
+             sum(CASE WHEN t IS NOT NULL AND punyaMushola THEN 1 ELSE 0 END) AS denganMushola
+        WITH a, tempat, denganMushola,
+             CASE WHEN tempat = 0 THEN 0.0
+                  ELSE round(denganMushola * 1000.0 / tempat) / 10
+             END AS persen
         RETURN a.nama AS nama,
           toString(tempat) + " kafe" AS sub,
-          toString(musholla) + " mushola terkait" AS metric,
+          toString(persen) + "% kafe punya mushola (" + toString(denganMushola) + "/" + toString(tempat) + ")" AS metric,
           [] AS badges
-        ORDER BY musholla ASC, tempat DESC, a.nama
+        ORDER BY persen ASC, tempat DESC, a.nama
     ');
     }
 

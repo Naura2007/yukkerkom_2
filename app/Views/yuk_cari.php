@@ -23,8 +23,6 @@
   <button class="btn">Cari</button>
 
   <div class="soon">
-    <span>Aktivitas</span><span>Area</span><span>Wi-Fi stabil</span><span>Area outdoor</span>
-    <em>Segera hadir, data belum tersedia</em>
   </div>
 </form>
 
